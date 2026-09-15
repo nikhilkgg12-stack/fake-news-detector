@@ -98,8 +98,13 @@ export async function searchGDELTCoverage(query: string): Promise<RelatedCoverag
     }
 
     return articles;
-  } catch (err) {
-    console.warn(`GDELT search error for "${keywords}":`, err);
+  } catch (err: unknown) {
+    const isTimeout = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
+    if (isTimeout) {
+      console.warn(`GDELT search timed out for query keywords: "${keywords}". Proceeding with other signals.`);
+    } else {
+      console.warn(`GDELT search unavailable for "${keywords}". Proceeding.`);
+    }
     return [];
   }
 }

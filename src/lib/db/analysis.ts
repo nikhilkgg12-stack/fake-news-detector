@@ -1,6 +1,74 @@
 import { prisma } from './prisma';
-import { AnalysisResult, InputType, VerdictType } from '@/types';
+import { AnalysisResult, DimensionScores, InputType, ScoreExplanationItem, VerdictType } from '@/types';
+import { SCORING_CONFIG } from '../scoring/config';
 import { MOCK_ANALYSES } from '../mock/samples';
+
+export function buildDimensionBreakdowns(dimensionScores: DimensionScores): ScoreExplanationItem[] {
+  const { weights } = SCORING_CONFIG;
+  const normalizedFactCheckScore = Math.max(0, Math.min(100, Math.round((dimensionScores.factCheckScore + 100) / 2)));
+  const factCheckContribution = Math.round(normalizedFactCheckScore * weights.factCheck);
+  const corroborationContribution = Math.round(dimensionScores.corroborationScore * weights.corroboration);
+  const sourceContribution = Math.round(dimensionScores.sourceReputationScore * weights.sourceReputation);
+  const languageContribution = Math.round(dimensionScores.manipulativeLanguageScore * weights.manipulativeLanguage);
+  const transparencyContribution = Math.round(dimensionScores.transparencyScore * weights.transparency);
+
+  return [
+    {
+      dimension: 'Verified Fact-Checks',
+      weight: weights.factCheck,
+      score: normalizedFactCheckScore,
+      weightedContribution: factCheckContribution,
+      rationale:
+        dimensionScores.factCheckScore <= -40
+          ? 'Matching fact-checks rate key claims as false, altered, or debunked.'
+          : dimensionScores.factCheckScore >= 40
+          ? 'Matching fact-checks confirm claims as accurate.'
+          : 'Neutral or unindexed fact-check consensus.',
+    },
+    {
+      dimension: 'Cross-Source Corroboration',
+      weight: weights.corroboration,
+      score: dimensionScores.corroborationScore,
+      weightedContribution: corroborationContribution,
+      rationale:
+        dimensionScores.corroborationScore >= 70
+          ? 'Independent reporting detected across multiple external news outlets.'
+          : dimensionScores.corroborationScore >= 40
+          ? 'Moderate cross-source news corroboration.'
+          : 'Limited mainstream media corroboration in public indexes.',
+    },
+    {
+      dimension: 'Source Profile & Security',
+      weight: weights.sourceReputation,
+      score: dimensionScores.sourceReputationScore,
+      weightedContribution: sourceContribution,
+      rationale:
+        dimensionScores.sourceReputationScore >= 70
+          ? 'HTTPS verified, clean Google Safe Browsing posture, and established host.'
+          : 'Standard source profile signals.',
+    },
+    {
+      dimension: 'Language & Tone Restraint',
+      weight: weights.manipulativeLanguage,
+      score: dimensionScores.manipulativeLanguageScore,
+      weightedContribution: languageContribution,
+      rationale:
+        dimensionScores.manipulativeLanguageScore >= 70
+          ? 'Restrained editorial tone with minimal sensationalist triggers.'
+          : 'Detected elevated emotional, urgent, or sensationalist phrasing.',
+    },
+    {
+      dimension: 'Attribution & Transparency',
+      weight: weights.transparency,
+      score: dimensionScores.transparencyScore,
+      weightedContribution: transparencyContribution,
+      rationale:
+        dimensionScores.transparencyScore >= 70
+          ? 'Clear author attribution, verified timestamps, and outbound citations.'
+          : 'Basic attribution structure.',
+    },
+  ];
+}
 
 // In-memory fallback cache if database is temporarily unreachable
 const inMemoryCache = new Map<string, AnalysisResult>();
@@ -107,9 +175,9 @@ export async function getAnalysisById(id: string): Promise<AnalysisResult | null
       linguisticSignals,
       aiSynthesis,
       calculationDetails: {
-        formulaDescription: 'Composite weighted evidence index',
+        formulaDescription: `Composite Score = (FactCheck × 0.45) + (Corroboration × 0.20) + (SourceSecurity × 0.15) + (LanguageTone × 0.10) + (Transparency × 0.10)`,
         weights: { factCheck: 0.45, corroboration: 0.20, sourceReputation: 0.15, manipulativeLanguage: 0.10, transparency: 0.10 },
-        dimensionBreakdowns: [],
+        dimensionBreakdowns: buildDimensionBreakdowns(dimensionScores),
         rawCompositeScore: record.overallScore,
         confidenceCalculationRationale: 'Calculated based on multi-source forensic indicators',
       },
@@ -214,9 +282,9 @@ export async function listAnalyses(options: ListAnalysesOptions = {}): Promise<L
       linguisticSignals: JSON.parse(r.linguisticSignals),
       aiSynthesis: JSON.parse(r.aiSynthesis),
       calculationDetails: {
-        formulaDescription: 'Composite weighted evidence index',
+        formulaDescription: `Composite Score = (FactCheck × 0.45) + (Corroboration × 0.20) + (SourceSecurity × 0.15) + (LanguageTone × 0.10) + (Transparency × 0.10)`,
         weights: { factCheck: 0.45, corroboration: 0.20, sourceReputation: 0.15, manipulativeLanguage: 0.10, transparency: 0.10 },
-        dimensionBreakdowns: [],
+        dimensionBreakdowns: buildDimensionBreakdowns(JSON.parse(r.dimensionScores)),
         rawCompositeScore: r.overallScore,
         confidenceCalculationRationale: 'Evidence-based calculation',
       },

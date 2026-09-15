@@ -12,7 +12,7 @@ export interface ScrapedArticleResult {
   error?: string;
 }
 
-const MAX_RESPONSE_SIZE_BYTES = 2 * 1024 * 1024; // 2MB limit
+const MAX_RESPONSE_SIZE_BYTES = 5 * 1024 * 1024; // 5MB limit
 const FETCH_TIMEOUT_MS = 6000; // 6s timeout
 
 export async function fetchAndParseArticleUrl(rawUrl: string): Promise<ScrapedArticleResult> {
@@ -91,27 +91,14 @@ export async function fetchAndParseArticleUrl(rawUrl: string): Promise<ScrapedAr
       };
     }
 
-    // Read response with size ceiling
+    // Read response with size ceiling (5MB limit, slicing if oversized)
     const arrayBuffer = await response.arrayBuffer();
-    if (arrayBuffer.byteLength > MAX_RESPONSE_SIZE_BYTES) {
-      return {
-        success: false,
-        url,
-        domain,
-        sourceProfile: {
-          domain,
-          isHttps,
-          safeBrowsingStatus: 'untested',
-          hasAuthor: false,
-          hasDate: false,
-          citationCount: 0,
-          outboundLinksCount: 0,
-        },
-        error: `Page payload exceeds the maximum allowed limit of 2MB.`,
-      };
-    }
+    const safeBuffer =
+      arrayBuffer.byteLength > MAX_RESPONSE_SIZE_BYTES
+        ? arrayBuffer.slice(0, MAX_RESPONSE_SIZE_BYTES)
+        : arrayBuffer;
 
-    const html = new TextDecoder('utf-8').decode(arrayBuffer);
+    const html = new TextDecoder('utf-8').decode(safeBuffer);
     const $ = cheerio.load(html);
 
     // Remove noise elements

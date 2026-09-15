@@ -189,6 +189,6 @@ function generateDeterministicFallback(payload: GroqEvidencePayload): AISynthesi
     limitations,
     recommended_next_steps,
     isAIGenerated: false,
-    modelUsed: 'VeriLens Local Forensic AI Classifier',
+    modelUsed: 'VeriLens Rule-Based Forensic Engine (Deterministic Fallback)',
   };
 }

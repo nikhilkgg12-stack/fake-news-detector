@@ -89,7 +89,11 @@ export default async function ReportPage({ params }: ReportPageProps) {
       />
 
       {/* Extracted Core Claims */}
-      <ClaimsList claims={analysis.extractedClaims} />
+      <ClaimsList
+        claims={analysis.extractedClaims}
+        factChecks={analysis.factChecks}
+        relatedCoverage={analysis.relatedCoverage}
+      />
 
       {/* Fact-Check Evidence & Cross-Source Coverage Grid */}
       <div className="grid grid-cols-1 gap-8">

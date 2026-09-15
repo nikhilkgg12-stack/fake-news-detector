@@ -145,7 +145,16 @@ export function ScoreBreakdown({ dimensionScores, calculationDetails }: ScoreBre
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
-                {calculationDetails.dimensionBreakdowns.map((item, idx) => (
+                {(calculationDetails?.dimensionBreakdowns && calculationDetails.dimensionBreakdowns.length > 0
+                  ? calculationDetails.dimensionBreakdowns
+                  : dimensions.map((d) => ({
+                      dimension: d.name,
+                      weight: parseFloat(d.weight) / 100,
+                      score: d.score,
+                      weightedContribution: Math.round(d.score * (parseFloat(d.weight) / 100)),
+                      rationale: d.description,
+                    }))
+                ).map((item, idx) => (
                   <tr key={idx}>
                     <td className="py-2 pr-4 font-semibold text-slate-900 dark:text-white">
                       {item.dimension}

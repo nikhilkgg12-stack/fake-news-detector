@@ -13,6 +13,7 @@ import {
   FileCheck,
   Calculator,
   ArrowRight,
+  Layers,
 } from 'lucide-react';
 import { SCORING_CONFIG } from '@/lib/scoring/config';
 
@@ -47,6 +48,123 @@ export default function MethodologyPage() {
         <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
           VeriLens adheres to a strict <strong>layered evidence model</strong>. We require external verification consensus, multi-source corroboration, and cryptographic source security before assigning credibility labels, and we calibrated every output to reflect uncertainty rather than artificial certainty.
         </p>
+        <div className="p-3.5 rounded-xl bg-primary-50 dark:bg-primary-950/60 border border-primary-200 dark:border-primary-800/80 text-xs text-primary-900 dark:text-primary-200 font-medium flex items-center space-x-2.5">
+          <ShieldCheck className="h-4 w-4 shrink-0 text-primary-600 dark:text-primary-400" />
+          <span>
+            <strong>Project Classification:</strong> VeriLens is an <em>AI-assisted misinformation detection platform</em> designed to aid human judgment — not an automated, infallible &ldquo;truth machine&rdquo;.
+          </span>
+        </div>
+      </div>
+
+      {/* 9-Step Verification Architecture Pipeline */}
+      <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-6">
+        <div>
+          <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold uppercase tracking-wider mb-2">
+            <Layers className="h-3.5 w-3.5 text-primary-500" />
+            <span>End-to-End System Pipeline</span>
+          </div>
+          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white font-sans">
+            How The System Works (9-Step Data Flow)
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+            Explainable linear architecture tracing data from submission to final forensic report
+          </p>
+        </div>
+
+        <div className="space-y-3">
+          {[
+            {
+              step: 'Step 1',
+              title: 'Input Processing',
+              summary: 'User submits raw article text, a public web URL, or a specific claim.',
+              detail: 'URLs are validated against SSRF restrictions, fetching only safe external web pages with size ceilings (2MB) and timeout protections.',
+              badge: 'Input Layer',
+            },
+            {
+              step: 'Step 2',
+              title: 'Claim Extraction',
+              summary: 'Regex heuristics isolate verifiable declarative propositions.',
+              detail: 'Filters out rhetorical fluff to identify testable statements containing assertions, numbers, causal verbs, and named entities.',
+              badge: 'NLP Parsing',
+            },
+            {
+              step: 'Step 3',
+              title: 'Fact Checking',
+              summary: 'Queries the Google Fact Check Tools API across accredited publishers.',
+              detail: 'Searches ClaimReview schema archives (Reuters, AFP, PolitiFact, Snopes). Normalized ratings are mapped to numeric values (-100 to +95).',
+              badge: 'External Evidence',
+            },
+            {
+              step: 'Step 4',
+              title: 'News / Cross-Source Checking',
+              summary: 'Correlates concurrent reporting in the GDELT 2.0 global news index.',
+              detail: 'Verifies whether multiple independent global outlets are reporting on the same event to test for isolated fabricated claims.',
+              badge: 'Media Indexes',
+            },
+            {
+              step: 'Step 5',
+              title: 'Source & Safety Analysis',
+              summary: 'Inspects HTTPS protocols, author bylines, timestamps, and Google Safe Browsing.',
+              detail: 'Evaluates technical web security and malware risk, distinguishing cyber hazards from journalistic attribution.',
+              badge: 'Security Posture',
+            },
+            {
+              step: 'Step 6',
+              title: 'Linguistic Analysis',
+              summary: 'Rule-based NLP scans for sensationalism, artificial urgency, and emotional triggers.',
+              detail: 'Identifies clickbait, ALL CAPS yelling, and hyperbole as secondary warning signals (10% weight) without false penalties.',
+              badge: 'Rhetorical Signals',
+            },
+            {
+              step: 'Step 7',
+              title: 'Multi-Factor Scoring',
+              summary: 'Calculates the 5-dimension composite credibility index (0 - 100).',
+              detail: 'Weights: Fact Checks (45%), Corroboration (20%), Source Profile (15%), Tone (10%), Attribution (10%).',
+              badge: 'Scoring Engine',
+            },
+            {
+              step: 'Step 8',
+              title: 'AI-Assisted Synthesis',
+              summary: 'Groq Cloud LLM (or deterministic fallback) synthesizes an objective explanation.',
+              detail: 'Explains why the score was given, highlights key findings, and notes limitations rather than declaring an arbitrary true/false verdict.',
+              badge: 'AI Explanation',
+            },
+            {
+              step: 'Step 9',
+              title: 'Final Report & Audit History',
+              summary: 'Persists the dossier in SQLite via Prisma ORM and renders the report.',
+              detail: 'Provides an explainable dossier with claim status, evidence links, score math, and exportable Markdown/PDF options.',
+              badge: 'Output Layer',
+            },
+          ].map((item, idx) => (
+            <div
+              key={idx}
+              className="p-4 rounded-xl bg-slate-50/70 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800/80 flex flex-col sm:flex-row sm:items-start justify-between gap-3 hover:border-slate-300 dark:hover:border-slate-700 transition-colors"
+            >
+              <div className="flex items-start space-x-3.5">
+                <span className="w-8 h-8 rounded-lg bg-slate-900 text-white dark:bg-white dark:text-slate-950 font-mono font-bold text-xs flex items-center justify-center shrink-0">
+                  {idx + 1}
+                </span>
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white font-sans">
+                      {item.title}
+                    </h3>
+                    <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                      {item.badge}
+                    </span>
+                  </div>
+                  <p className="text-xs font-medium text-slate-800 dark:text-slate-200">
+                    {item.summary}
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                    {item.detail}
+                  </p>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* Configurable Mathematical Scoring Weights */}
@@ -219,6 +337,57 @@ export default function MethodologyPage() {
           <p>
             3. <strong>Primary Source Imperative:</strong> Readers should always follow the provided links to review primary documentation, scientific peer-reviewed papers, or accredited journalistic investigations.
           </p>
+        </div>
+      </div>
+
+      {/* Viva / Project Defense Reference Guide */}
+      <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-6">
+        <div className="flex items-center space-x-3 text-slate-900 dark:text-white">
+          <BookOpen className="h-6 w-6 text-primary-600 dark:text-primary-400" />
+          <div>
+            <h2 className="text-xl font-bold font-sans">Viva & Evaluation Defense Guide</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Core academic and architectural principles for project defense
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+          <div className="p-4 rounded-xl bg-slate-50/70 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800/80 space-y-1.5">
+            <h3 className="font-bold text-slate-900 dark:text-white">
+              Q: Why not use a trained neural network classifier (e.g. BERT/LSTM)?
+            </h3>
+            <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+              <strong>Answer:</strong> Static machine learning models overfit to their training corpus and suffer from severe distribution shift on breaking news. Crucially, black-box neural networks cannot provide accredited source citations. VeriLens pairs live, verifiable external evidence (Google Fact Check, GDELT) with explainable AI synthesis.
+            </p>
+          </div>
+
+          <div className="p-4 rounded-xl bg-slate-50/70 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800/80 space-y-1.5">
+            <h3 className="font-bold text-slate-900 dark:text-white">
+              Q: Why is linguistic analysis weighted at only 10%?
+            </h3>
+            <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+              <strong>Answer:</strong> Rhetorical style is not proof of factual falsity. High-quality investigative journalism may employ passionate phrasing, while sophisticated disinformation often mimics neutral, authoritative news prose. Tone is therefore treated as a secondary flag, never a sole verdict decider.
+            </p>
+          </div>
+
+          <div className="p-4 rounded-xl bg-slate-50/70 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800/80 space-y-1.5">
+            <h3 className="font-bold text-slate-900 dark:text-white">
+              Q: How does the platform handle missing API keys or service outages?
+            </h3>
+            <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+              <strong>Answer:</strong> Graceful degradation. If the Groq Cloud API key is omitted or quota is exceeded, VeriLens automatically engages a transparent, rule-based deterministic forensic synthesizer. External API failures never crash the application.
+            </p>
+          </div>
+
+          <div className="p-4 rounded-xl bg-slate-50/70 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800/80 space-y-1.5">
+            <h3 className="font-bold text-slate-900 dark:text-white">
+              Q: How does the server prevent SSRF attacks during URL scraping?
+            </h3>
+            <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+              <strong>Answer:</strong> Before scraping, `validateAndSanitizeUrl` resolves hostnames via DNS, strictly blocks private IP ranges (localhost, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, AWS metadata 169.254.169.254), enforces HTTP/HTTPS protocols, caps payloads at 2MB, and applies a 6-second timeout.
+            </p>
+          </div>
         </div>
       </div>
 
