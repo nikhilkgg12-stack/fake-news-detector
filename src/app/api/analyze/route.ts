@@ -5,6 +5,7 @@ import { fetchAndParseArticleUrl } from '@/lib/security/scraper';
 import { checkGoogleSafeBrowsing } from '@/lib/api/safebrowsing';
 import { extractClaims } from '@/lib/scoring/claims';
 import { analyzeLinguistics } from '@/lib/scoring/linguistics';
+import { analyzeStage1Linguistics } from '@/lib/verilensAnalyzer';
 import { searchFactChecks } from '@/lib/api/factcheck';
 import { searchGDELTCoverage } from '@/lib/api/gdelt';
 import { evaluateScoring } from '@/lib/scoring/engine';
@@ -21,6 +22,15 @@ const analyzeRequestSchema = z.object({
   customProvider: z.enum(['gemini', 'groq']).optional(),
 });
 
+export async function GET() {
+  return NextResponse.json({
+    status: 'ok',
+    service: 'VeriLens Media Forensics Engine',
+    description: 'Submit news text, URL, or claims via POST /api/analyze',
+    stage1LocalAvailable: true,
+  });
+}
+
 export async function POST(req: NextRequest) {
   try {
     // 1. Rate Limiting Check
@@ -33,8 +43,28 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 2. Validate Request Body
-    const body = await req.json();
+    // 2. Validate Request Body (supports JSON or Form Data)
+    let body: any;
+    const contentType = req.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
+      body = await req.json();
+    } else if (contentType.includes('multipart/form-data') || contentType.includes('application/x-www-form-urlencoded')) {
+      const formData = await req.formData();
+      body = {
+        inputType: formData.get('inputType') || 'text',
+        content: formData.get('content') || '',
+        presetId: formData.get('presetId') || undefined,
+        customApiKey: formData.get('customApiKey') || undefined,
+        customProvider: formData.get('customProvider') || undefined,
+      };
+    } else {
+      try {
+        body = await req.json();
+      } catch {
+        body = {};
+      }
+    }
+
     const parseResult = analyzeRequestSchema.safeParse(body);
     if (!parseResult.success) {
       return NextResponse.json(
@@ -47,10 +77,11 @@ export async function POST(req: NextRequest) {
 
     // Check if user is testing a known sample preset and we can serve realistic high-fidelity mock or live analysis
     if (presetId && MOCK_ANALYSES[presetId]) {
-      const mockResult = {
+      const mockResult: AnalysisResult = {
         ...(MOCK_ANALYSES[presetId] as AnalysisResult),
         id: `analysis-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
         createdAt: new Date().toISOString(),
+        stage1Analysis: analyzeStage1Linguistics(MOCK_ANALYSES[presetId].inputContent || content),
       };
       await saveAnalysisRecord(mockResult);
       return NextResponse.json(mockResult);
@@ -85,28 +116,42 @@ export async function POST(req: NextRequest) {
       sourceProfile = scraped.sourceProfile;
 
       // Check Google Safe Browsing
-      const sbResult = await checkGoogleSafeBrowsing(scraped.url);
-      sourceProfile.safeBrowsingStatus = sbResult.status;
-      sourceProfile.safeBrowsingDetails = sbResult.details;
+      try {
+        const sbResult = await checkGoogleSafeBrowsing(scraped.url);
+        sourceProfile.safeBrowsingStatus = sbResult.status;
+        sourceProfile.safeBrowsingDetails = sbResult.details;
+      } catch (err) {
+        console.warn('Safe browsing check skipped or failed:', err);
+      }
     } else if (inputType === 'claim') {
       articleTitle = rawText.length > 100 ? rawText.slice(0, 97) + '...' : rawText;
       sourceProfile.domain = 'user-claim';
     }
 
-    // 4. Extract Key Claims & Linguistic Analysis
+    // 4. Extract Key Claims & Linguistic Analysis (Stage 1 Deterministic Scoring)
     const extractedClaims = extractClaims(rawText, articleTitle);
     const linguisticSignals = analyzeLinguistics(rawText);
+    const stage1Analysis = analyzeStage1Linguistics(rawText);
 
-    // 5. Gather Fact-Checks and Global Coverage in Parallel
+    // 5. Gather Fact-Checks and Global Coverage in Parallel with fault tolerance
     const searchQueries = extractedClaims.map((c) => c.searchQuery);
     if (articleTitle) {
       searchQueries.unshift(articleTitle);
     }
 
-    const [factChecks, relatedCoverage] = await Promise.all([
-      searchFactChecks(searchQueries),
-      searchGDELTCoverage(searchQueries[0] || rawText.slice(0, 100)),
-    ]);
+    let factChecks: FactCheckItem[] = [];
+    let relatedCoverage: RelatedCoverageArticle[] = [];
+
+    try {
+      const [fcRes, rcRes] = await Promise.allSettled([
+        searchFactChecks(searchQueries),
+        searchGDELTCoverage(searchQueries[0] || rawText.slice(0, 100)),
+      ]);
+      if (fcRes.status === 'fulfilled') factChecks = fcRes.value;
+      if (rcRes.status === 'fulfilled') relatedCoverage = rcRes.value;
+    } catch (apiErr) {
+      console.warn('External API search completed with fallbacks:', apiErr);
+    }
 
     // 6. Evaluate Transparent Scoring Engine
     const scoringResult = evaluateScoring({
@@ -119,20 +164,37 @@ export async function POST(req: NextRequest) {
     });
 
     // 7. Generate Gemini / Groq AI / Local Forensic Fallback Synthesis
-    const aiSynthesis = await generateEvidenceSynthesis({
-      verdict: scoringResult.verdict,
-      confidence: scoringResult.confidence,
-      overallScore: scoringResult.overallScore,
-      dimensionScores: scoringResult.dimensionScores,
-      extractedClaims,
-      factChecks,
-      relatedCoverage,
-      sourceProfile,
-      linguisticSignals,
-      inputContentSnippet: rawText.slice(0, 800),
-      customApiKey,
-      customProvider,
-    });
+    let aiSynthesis;
+    try {
+      aiSynthesis = await generateEvidenceSynthesis({
+        verdict: scoringResult.verdict,
+        confidence: scoringResult.confidence,
+        overallScore: scoringResult.overallScore,
+        dimensionScores: scoringResult.dimensionScores,
+        extractedClaims,
+        factChecks,
+        relatedCoverage,
+        sourceProfile,
+        linguisticSignals,
+        inputContentSnippet: rawText.slice(0, 800),
+        customApiKey,
+        customProvider,
+      });
+    } catch (synthErr) {
+      console.warn('Synthesis fallback triggered:', synthErr);
+      aiSynthesis = {
+        summary: `Stage 1 deterministic stylometric analysis categorizes this submission as "${stage1Analysis.verdict}" with a risk score of ${stage1Analysis.riskScore}/100.`,
+        key_findings: stage1Analysis.signals.map((s) => `${s.name}: ${s.description}`),
+        limitations: [
+          'External API synthesis was unavailable; report generated using Stage 1 local linguistic heuristics.',
+        ],
+        recommended_next_steps: [
+          'Cross-check verifiable claims against primary documentary archives.',
+        ],
+        isAIGenerated: false,
+        modelUsed: 'VeriLens Stage 1 Local Engine',
+      };
+    }
 
     // 8. Construct Final Analysis Result Object
     const analysisId = `vl-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
@@ -155,6 +217,7 @@ export async function POST(req: NextRequest) {
       aiSynthesis,
       calculationDetails: scoringResult.calculationDetails,
       isSample: false,
+      stage1Analysis,
     };
 
     // 9. Save to Database

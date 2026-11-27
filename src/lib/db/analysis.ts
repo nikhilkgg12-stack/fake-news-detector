@@ -2,6 +2,7 @@ import { prisma } from './prisma';
 import { AnalysisResult, DimensionScores, InputType, ScoreExplanationItem, VerdictType } from '@/types';
 import { SCORING_CONFIG } from '../scoring/config';
 import { MOCK_ANALYSES } from '../mock/samples';
+import { analyzeStage1Linguistics } from '../verilensAnalyzer';
 
 export function buildDimensionBreakdowns(dimensionScores: DimensionScores): ScoreExplanationItem[] {
   const { weights } = SCORING_CONFIG;
@@ -75,12 +76,30 @@ const inMemoryCache = new Map<string, AnalysisResult>();
 
 // Pre-populate in-memory cache with mock analysis
 for (const [key, val] of Object.entries(MOCK_ANALYSES)) {
-  if (val.id) {
-    inMemoryCache.set(key, val as AnalysisResult);
+  if (val.id && val.dimensionScores) {
+    const fullMock: AnalysisResult = {
+      ...(val as AnalysisResult),
+      id: val.id,
+      calculationDetails: val.calculationDetails || {
+        formulaDescription: `Composite Score = (FactCheck × 0.45) + (Corroboration × 0.20) + (SourceSecurity × 0.15) + (LanguageTone × 0.10) + (Transparency × 0.10)`,
+        weights: { factCheck: 0.45, corroboration: 0.20, sourceReputation: 0.15, manipulativeLanguage: 0.10, transparency: 0.10 },
+        dimensionBreakdowns: buildDimensionBreakdowns(val.dimensionScores as DimensionScores),
+        rawCompositeScore: val.overallScore || 0,
+        confidenceCalculationRationale: 'Calculated based on multi-source forensic indicators',
+      },
+      stage1Analysis: analyzeStage1Linguistics(val.inputContent || ''),
+    };
+    inMemoryCache.set(key, fullMock);
+    inMemoryCache.set(val.id, fullMock);
   }
 }
 
 export async function saveAnalysisRecord(result: AnalysisResult): Promise<AnalysisResult> {
+  // Ensure stage 1 stylometric analysis is attached
+  if (!result.stage1Analysis && result.inputContent) {
+    result.stage1Analysis = analyzeStage1Linguistics(result.inputContent);
+  }
+
   // Always update in-memory cache
   inMemoryCache.set(result.id, result);
 
@@ -139,7 +158,29 @@ export async function saveAnalysisRecord(result: AnalysisResult): Promise<Analys
 export async function getAnalysisById(id: string): Promise<AnalysisResult | null> {
   // Check in-memory cache first for mock samples or rapid lookups
   if (inMemoryCache.has(id)) {
-    return inMemoryCache.get(id)!;
+    const cached = inMemoryCache.get(id)!;
+    if (!cached.stage1Analysis && cached.inputContent) {
+      cached.stage1Analysis = analyzeStage1Linguistics(cached.inputContent);
+    }
+    return cached;
+  }
+
+  // Check if it matches a known mock preset directly
+  if (MOCK_ANALYSES[id] && MOCK_ANALYSES[id].id) {
+    const val = MOCK_ANALYSES[id] as AnalysisResult;
+    const fullMock: AnalysisResult = {
+      ...val,
+      calculationDetails: val.calculationDetails || {
+        formulaDescription: `Composite Score = (FactCheck × 0.45) + (Corroboration × 0.20) + (SourceSecurity × 0.15) + (LanguageTone × 0.10) + (Transparency × 0.10)`,
+        weights: { factCheck: 0.45, corroboration: 0.20, sourceReputation: 0.15, manipulativeLanguage: 0.10, transparency: 0.10 },
+        dimensionBreakdowns: buildDimensionBreakdowns(val.dimensionScores as DimensionScores),
+        rawCompositeScore: val.overallScore || 0,
+        confidenceCalculationRationale: 'Calculated based on multi-source forensic indicators',
+      },
+      stage1Analysis: analyzeStage1Linguistics(val.inputContent || ''),
+    };
+    inMemoryCache.set(id, fullMock);
+    return fullMock;
   }
 
   try {
@@ -182,6 +223,7 @@ export async function getAnalysisById(id: string): Promise<AnalysisResult | null
         confidenceCalculationRationale: 'Calculated based on multi-source forensic indicators',
       },
       isSample: record.isSample,
+      stage1Analysis: analyzeStage1Linguistics(record.inputContent),
     };
 
     inMemoryCache.set(id, result);

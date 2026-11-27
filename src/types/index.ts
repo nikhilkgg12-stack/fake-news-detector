@@ -107,6 +107,10 @@ export interface ScoreExplanationItem {
   rationale: string;
 }
 
+import type { Stage1AnalysisResult } from '@/lib/verilensAnalyzer';
+
+export * from '@/lib/verilensAnalyzer';
+
 export interface CalculationDetails {
   formulaDescription: string;
   weights: {
@@ -140,6 +144,7 @@ export interface AnalysisResult {
   aiSynthesis: AISynthesisReport;
   calculationDetails: CalculationDetails;
   isSample?: boolean;
+  stage1Analysis?: Stage1AnalysisResult;
 }
 
 export interface SamplePreset {
